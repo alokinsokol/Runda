@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Runda</title>
+  <title>Runda — Gemišt Radar</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -197,6 +197,27 @@
 
     .badge-left { left: 8px; }
     .badge-right { right: 8px; }
+
+    .time-badge {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      z-index: 2;
+      background: rgba(15, 17, 21, 0.86);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #f4f6fa;
+      letter-spacing: 0.2px;
+    }
+
+    .time-badge.soon {
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fca5a5;
+    }
 
     .cafe-label {
       font-size: 8px;
@@ -499,7 +520,7 @@
     </div>
   </div>
 
-  <!-- Modal za objavu statusa s odabirom slike -->
+  <!-- Modal za objavu statusa -->
   <div id="statusModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('statusModal')">
     <div class="modal">
       <h3>Objavi da si za rundu</h3>
@@ -533,6 +554,16 @@
           <option value="VINO">Vino</option>
           <option value="PIVO">Pivo</option>
           <option value="ŽESTOKO">Žestoko</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Koliko dugo vrijedi runda?</label>
+        <select id="inpDuration">
+          <option value="1">1 sat</option>
+          <option value="2">2 sata</option>
+          <option value="3" selected>3 sata</option>
+          <option value="4">4 sata</option>
+          <option value="5">5 sati</option>
         </select>
       </div>
       <div class="field">
@@ -582,7 +613,48 @@
     let drinkFilter = 'SVE';
     let maxKm = 30;
     let activeUsers = [];
-    let pendingModalPhoto = null; // { blob, dataUrl } ako korisnik odabere novu sliku u modalu
+    let pendingModalPhoto = null;
+
+    function loadSavedExpiries() {
+      try {
+        return JSON.parse(localStorage.getItem('runda_expiries') || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function saveExpiry(id, expiresAtMs) {
+      const map = loadSavedExpiries();
+      map[String(id)] = expiresAtMs;
+      localStorage.setItem('runda_expiries', JSON.stringify(map));
+    }
+
+    function removeExpiry(id) {
+      const map = loadSavedExpiries();
+      delete map[String(id)];
+      localStorage.setItem('runda_expiries', JSON.stringify(map));
+    }
+
+    function getExpiresAtMs(user) {
+      if (user.istjece_u) {
+        const parsed = new Date(user.istjece_u).getTime();
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      const map = loadSavedExpiries();
+      if (map[String(user.id)]) return Number(map[String(user.id)]);
+      const created = user.created_at ? new Date(user.created_at).getTime() : Date.now();
+      return created + 3 * 60 * 60 * 1000;
+    }
+
+    function formatRemaining(expiresAtMs) {
+      const diffMs = expiresAtMs - Date.now();
+      if (diffMs <= 0) return null;
+      const totalMin = Math.ceil(diffMs / 60000);
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      const label = h > 0 ? `${h}h ${m}m` : `${m}m`;
+      return { label, soon: totalMin <= 15 };
+    }
 
     function showNotice(text, isOk = false) {
       const bar = document.getElementById('debugBar');
@@ -616,10 +688,10 @@
     }
 
     const demoSeed = [
-      { id: 'd1', ime: 'Štef', slika_url: makeCleanPhotoDataUrl('ŠT', '#3b2f2f', '#1f2937'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Klet otvorena, ima domaćeg graševine i vode.', lat: 46.245, lng: 16.355 },
-      { id: 'd2', ime: 'Marko', slika_url: makeCleanPhotoDataUrl('MK', '#1e3a5f', '#111827'), mjesto: 'KAFIĆ', pice: 'PIVO', poruka: 'Na terasi sam, tko je za jedno hladno?', lat: 46.275, lng: 16.338 },
-      { id: 'd3', ime: 'Ivan', slika_url: makeCleanPhotoDataUrl('IV', '#4c1d24', '#18181b'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Otvorili butelju, navrati ako si u blizini.', lat: 46.282, lng: 16.342 },
-      { id: 'd4', ime: 'Jura', slika_url: makeCleanPhotoDataUrl('JR', '#3f2d1c', '#1c1917'), mjesto: 'KAFIĆ', pice: 'ŽESTOKO', poruka: 'Jedna kratka prije puta doma.', lat: 46.215, lng: 16.365 }
+      { id: 'd1', ime: 'Štef', slika_url: makeCleanPhotoDataUrl('ŠT', '#3b2f2f', '#1f2937'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Klet otvorena, ima domaćeg graševine i vode.', lat: 46.245, lng: 16.355, created_at: new Date().toISOString() },
+      { id: 'd2', ime: 'Marko', slika_url: makeCleanPhotoDataUrl('MK', '#1e3a5f', '#111827'), mjesto: 'KAFIĆ', pice: 'PIVO', poruka: 'Na terasi sam, tko je za jedno hladno?', lat: 46.275, lng: 16.338, created_at: new Date().toISOString() },
+      { id: 'd3', ime: 'Ivan', slika_url: makeCleanPhotoDataUrl('IV', '#4c1d24', '#18181b'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Otvorili butelju, navrati ako si u blizini.', lat: 46.282, lng: 16.342, created_at: new Date().toISOString() },
+      { id: 'd4', ime: 'Jura', slika_url: makeCleanPhotoDataUrl('JR', '#3f2d1c', '#1c1917'), mjesto: 'KAFIĆ', pice: 'ŽESTOKO', poruka: 'Jedna kratka prije puta doma.', lat: 46.215, lng: 16.365, created_at: new Date().toISOString() }
     ];
 
     let myProfile = {
@@ -640,381 +712,4 @@
               <path d="M5 10V18M11 10V18M17 10V18M23 10V18" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
               <path d="M3 10H25" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
               <path d="M7 10V7H10" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M21 10V7H18" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-        `;
-      }
-      return `
-        <div class="corner-badge badge-left">
-          <svg width="24" height="22" viewBox="0 0 24 22" fill="none">
-            <path d="M17 3V7" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M3 10.5L12 3.5L21 10.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M6 9.5V19H18V9.5" stroke="#f4f6fa" stroke-width="2" stroke-linejoin="round"/>
-            <rect x="10" y="13.5" width="4" height="5.5" fill="#f59e0b" rx="0.8"/>
-          </svg>
-        </div>
-      `;
-    }
-
-    function getDrinkIconHtml(pice) {
-      if (pice === 'VINO') {
-        return `
-          <div class="corner-badge badge-right">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M7 4H17L16 10.5C15.6 13.1 14 14.5 12 14.5C10 14.5 8.4 13.1 8 10.5L7 4Z" stroke="#f87171" stroke-width="2" fill="rgba(248,113,113,0.28)"/>
-              <path d="M12 14.5V20M8.5 20H15.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-          </div>
-        `;
-      }
-      if (pice === 'ŽESTOKO') {
-        return `
-          <div class="corner-badge badge-right">
-            <svg width="22" height="24" viewBox="0 0 24 26" fill="none">
-              <path d="M10 2H14V6.5L16.5 9.5V22H7.5V9.5L10 6.5V2Z" stroke="#fbbf24" stroke-width="1.8" fill="rgba(245,158,11,0.25)"/>
-              <rect x="8.5" y="13" width="7" height="5" rx="1" fill="#fbbf24"/>
-            </svg>
-            <span class="rakija-label">RAKIJA</span>
-          </div>
-        `;
-      }
-      return `
-        <div class="corner-badge badge-right">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <rect x="5" y="7" width="11" height="13" rx="2.5" stroke="#fbbf24" stroke-width="2" fill="rgba(245,158,11,0.28)"/>
-            <path d="M16 10H18.5C19.6 10 20.5 10.9 20.5 12V15.5C20.5 16.6 19.6 17.5 18.5 17.5H16" stroke="#fbbf24" stroke-width="2"/>
-            <path d="M6 7C6 5.2 7.5 4 9.5 4C10.5 4 11.3 4.4 11.8 5C12.3 4.4 13.2 4 14.2 4C15.5 4 16.5 5 16.5 6.5" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </div>
-      `;
-    }
-
-    function calcDistanceKm(lat1, lon1, lat2, lon2) {
-      const R = 6371;
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    function requestGps() {
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          myCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          document.getElementById('statusModeText').textContent =
-            db ? 'Uživo • GPS aktivan' : 'Demo • GPS aktivan';
-          renderGrid();
-        },
-        () => {
-          document.getElementById('statusModeText').textContent =
-            db ? 'Uživo • Seketin (zadano)' : 'Demo • Seketin (zadano)';
-        },
-        { enableHighAccuracy: true, timeout: 8000 }
-      );
-    }
-
-    function compressImageFile(file, maxSize = 480) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            canvas.toBlob((blob) => {
-              if (!blob) return reject(new Error('Greška pri obradi slike'));
-              resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.82) });
-            }, 'image/jpeg', 0.82);
-          };
-          img.onerror = reject;
-          img.src = e.target.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
-
-    async function uploadAvatarBlob(blob, fallbackDataUrl) {
-      let finalUrl = fallbackDataUrl;
-      if (db && blob) {
-        const fileName = `avatar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
-        const { error } = await db.storage.from('avatari').upload(fileName, blob, {
-          contentType: 'image/jpeg',
-          upsert: true
-        });
-        if (error) {
-          showNotice('Slika spremljena lokalno, Storage greška: ' + error.message, false);
-        } else {
-          const { data } = db.storage.from('avatari').getPublicUrl(fileName);
-          if (data && data.publicUrl) {
-            finalUrl = data.publicUrl;
-          }
-        }
-      }
-      myProfile.photo = finalUrl;
-      localStorage.setItem('runda_photo', finalUrl);
-      document.getElementById('myAvatarImg').src = finalUrl;
-      return finalUrl;
-    }
-
-    async function handleProfileUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const { blob, dataUrl } = await compressImageFile(file);
-      const savedUrl = await uploadAvatarBlob(blob, dataUrl);
-      if (savedUrl.startsWith('https://')) {
-        showNotice('Slika profila uspješno spremljena!', true);
-      }
-      renderGrid();
-    }
-
-    async function handleModalPhotoSelect(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const { blob, dataUrl } = await compressImageFile(file);
-      pendingModalPhoto = { blob, dataUrl };
-      document.getElementById('modalPhotoPreview').src = dataUrl;
-      document.getElementById('modalPhotoHint').textContent = 'Nova slika spremna za objavu';
-    }
-
-    async function loadRunde() {
-      if (!db) {
-        activeUsers = [...demoSeed];
-        renderGrid();
-        return;
-      }
-      const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await db
-        .from('runde')
-        .select('*')
-        .gte('created_at', threeHoursAgo)
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        showNotice('Greška čitanja baze (runde): ' + error.message, false);
-        activeUsers = [...demoSeed];
-        renderGrid();
-        return;
-      }
-
-      if (Array.isArray(data)) {
-        activeUsers = data;
-        renderGrid();
-      }
-    }
-
-    function subscribeRealtime() {
-      if (!db) return;
-      db.channel('runde-live')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'runde' }, () => {
-          loadRunde();
-        })
-        .subscribe();
-    }
-
-    function openStatusModal() {
-      pendingModalPhoto = null;
-      document.getElementById('modalPhotoInput').value = '';
-      document.getElementById('modalPhotoPreview').src = myProfile.photo;
-      document.getElementById('modalPhotoHint').textContent = 'Koristi se trenutna profilna slika';
-      document.getElementById('statusModal').classList.add('open');
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).classList.remove('open');
-    }
-
-    async function publishStatus() {
-      const btn = document.getElementById('publishBtn');
-      const origLabel = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Objavljujem...';
-
-      try {
-        const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
-        const place = document.getElementById('inpPlace').value;
-        const drink = document.getElementById('inpDrink').value;
-        const msg = (document.getElementById('inpMsg').value || '').trim() || 'Spreman za rundu!';
-
-        myProfile.name = name;
-        localStorage.setItem('runda_name', name);
-
-        let photoToUse = myProfile.photo;
-        if (pendingModalPhoto) {
-          photoToUse = await uploadAvatarBlob(pendingModalPhoto.blob, pendingModalPhoto.dataUrl);
-          pendingModalPhoto = null;
-        }
-
-        const newEntry = {
-          id: 'local_' + Date.now(),
-          ime: name,
-          slika_url: photoToUse,
-          mjesto: place,
-          pice: drink,
-          poruka: msg,
-          lat: myCoords.lat,
-          lng: myCoords.lng
-        };
-
-        if (db) {
-          const { data, error } = await db.from('runde').insert([{
-            ime: name,
-            slika_url: photoToUse,
-            mjesto: place,
-            pice: drink,
-            poruka: msg,
-            lat: myCoords.lat,
-            lng: myCoords.lng
-          }]).select().single();
-
-          if (error) {
-            showNotice('Greška pri objavi u bazu: ' + error.message, false);
-          } else if (data) {
-            myProfile.activeRundaId = data.id;
-            localStorage.setItem('runda_active_id', data.id);
-            setPlaceFilter('SVE');
-            setDrinkFilter('SVE');
-            document.getElementById('kmSlider').value = 30;
-            setKmFilter(30);
-            await loadRunde();
-            showNotice('Runda je objavljena uživo!', true);
-          }
-        } else {
-          activeUsers = activeUsers.filter(u => u.id !== myProfile.activeRundaId);
-          activeUsers.unshift(newEntry);
-          myProfile.activeRundaId = newEntry.id;
-          localStorage.setItem('runda_active_id', newEntry.id);
-          setPlaceFilter('SVE');
-          setDrinkFilter('SVE');
-          document.getElementById('kmSlider').value = 30;
-          setKmFilter(30);
-          renderGrid();
-          showNotice('Objavljeno u lokalnom pregledu.', true);
-        }
-
-        updateStopBtn();
-        closeModal('statusModal');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = origLabel;
-      }
-    }
-
-    async function stopMyRunda() {
-      if (!myProfile.activeRundaId) return;
-      const targetId = myProfile.activeRundaId;
-
-      if (db && !String(targetId).startsWith('local_')) {
-        const { error } = await db.from('runde').delete().eq('id', targetId);
-        if (error) {
-          showNotice('Greška pri brisanju runde: ' + error.message, false);
-          return;
-        }
-        await loadRunde();
-      } else {
-        activeUsers = activeUsers.filter(u => u.id !== targetId);
-        renderGrid();
-      }
-
-      myProfile.activeRundaId = null;
-      localStorage.removeItem('runda_active_id');
-      updateStopBtn();
-      showNotice('Runda je prekinuta.', true);
-    }
-
-    function updateStopBtn() {
-      const btn = document.getElementById('stopBtn');
-      if (myProfile.activeRundaId) btn.classList.add('active');
-      else btn.classList.remove('active');
-    }
-
-    function setPlaceFilter(val) {
-      placeFilter = val;
-      document.querySelectorAll('#placeFilter .f-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.val === val);
-      });
-      renderGrid();
-    }
-
-    function setDrinkFilter(val) {
-      drinkFilter = val;
-      document.querySelectorAll('#drinkFilter .f-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.val === val);
-      });
-      renderGrid();
-    }
-
-    function setKmFilter(val) {
-      maxKm = Number(val);
-      document.getElementById('kmValueLabel').textContent = `Do: ${maxKm} km`;
-      renderGrid();
-    }
-
-    function openDetail(user, distKm) {
-      document.getElementById('detailImg').src = user.slika_url || myProfile.photo;
-      document.getElementById('detailTitle').textContent = `${user.ime} (${distKm.toFixed(1)} km)`;
-      document.getElementById('detailMeta').textContent = `Lokacija: ${user.mjesto} • Piće: ${user.pice}`;
-      document.getElementById('detailMsg').textContent = user.poruka || 'Za rundu sam.';
-      document.getElementById('detailModal').classList.add('open');
-    }
-
-    function renderGrid() {
-      const grid = document.getElementById('cardsGrid');
-      const enriched = activeUsers.map(u => {
-        const distKm = calcDistanceKm(myCoords.lat, myCoords.lng, Number(u.lat), Number(u.lng));
-        return { ...u, distKm };
-      });
-
-      const filtered = enriched.filter(u => {
-        const okPlace = placeFilter === 'SVE' || u.mjesto === placeFilter;
-        const okDrink = drinkFilter === 'SVE' || u.pice === drinkFilter;
-        const okKm = u.distKm <= maxKm;
-        return okPlace && okDrink && okKm;
-      });
-
-      grid.innerHTML = '';
-      if (!filtered.length) {
-        grid.innerHTML = '<div class="empty-state">Nema nikoga unutar odabranih filtera i kilometraže.</div>';
-        return;
-      }
-
-      filtered.forEach(u => {
-        const isMine = String(u.id) === String(myProfile.activeRundaId);
-        const card = document.createElement('article');
-        card.className = 'card' + (isMine ? ' mine' : '');
-        card.onclick = () => openDetail(u, u.distKm);
-
-        card.innerHTML = `
-          <div class="photo-box">
-            ${getPlaceIconHtml(u.mjesto)}
-            ${getDrinkIconHtml(u.pice)}
-            <img src="${u.slika_url || myProfile.photo}" alt="${u.ime}" />
-          </div>
-          <div class="card-body">
-            <div class="card-top">
-              <span class="card-name">${u.ime}${isMine ? ' (Ti)' : ''}</span>
-              <span class="card-km">${u.distKm.toFixed(1)} km</span>
-            </div>
-            <div class="card-msg">${u.poruka || ''}</div>
-          </div>
-        `;
-        grid.appendChild(card);
-      });
-    }
-
-    updateStopBtn();
-    loadRunde();
-    subscribeRealtime();
-    requestGps();
-  </script>
-</body>
-</html>
+              <path d="M21 10V7H18" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linej
