@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Runda — Gemišt Radar</title>
+  <title>Runda</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -92,6 +92,11 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     .btn-primary {
@@ -355,6 +360,8 @@
     .modal {
       width: 100%;
       max-width: 420px;
+      max-height: 92vh;
+      overflow-y: auto;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 20px;
@@ -381,6 +388,38 @@
       padding: 9px 11px;
       font-size: 0.9rem;
       font-family: inherit;
+    }
+
+    .photo-picker-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+
+    .modal-preview-img {
+      width: 54px;
+      height: 54px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      flex-shrink: 0;
+    }
+
+    .photo-picker-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .photo-picker-hint {
+      font-size: 0.72rem;
+      color: var(--muted);
     }
 
     .modal-actions {
@@ -460,9 +499,23 @@
     </div>
   </div>
 
+  <!-- Modal za objavu statusa s odabirom slike -->
   <div id="statusModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('statusModal')">
     <div class="modal">
       <h3>Objavi da si za rundu</h3>
+
+      <div class="field">
+        <label>Tvoja slika / fotka s terena</label>
+        <div class="photo-picker-row">
+          <img id="modalPhotoPreview" class="modal-preview-img" src="" alt="Pregled slike" />
+          <div class="photo-picker-actions">
+            <button type="button" class="btn btn-ghost" onclick="document.getElementById('modalPhotoInput').click()">📷 Odaberi sliku</button>
+            <span id="modalPhotoHint" class="photo-picker-hint">Koristi se trenutna profilna slika</span>
+            <input type="file" id="modalPhotoInput" accept="image/*" style="display:none" onchange="handleModalPhotoSelect(event)" />
+          </div>
+        </div>
+      </div>
+
       <div class="field">
         <label>Nadimak / Ime</label>
         <input id="inpName" type="text" placeholder="Npr. Štef ili Marko" />
@@ -529,6 +582,7 @@
     let drinkFilter = 'SVE';
     let maxKm = 30;
     let activeUsers = [];
+    let pendingModalPhoto = null; // { blob, dataUrl } ako korisnik odabere novu sliku u modalu
 
     function showNotice(text, isOk = false) {
       const bar = document.getElementById('debugBar');
@@ -664,7 +718,7 @@
       );
     }
 
-    function compressImageFile(file, maxSize = 420) {
+    function compressImageFile(file, maxSize = 480) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -678,8 +732,8 @@
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             canvas.toBlob((blob) => {
               if (!blob) return reject(new Error('Greška pri obradi slike'));
-              resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.8) });
-            }, 'image/jpeg', 0.8);
+              resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.82) });
+            }, 'image/jpeg', 0.82);
           };
           img.onerror = reject;
           img.src = e.target.result;
@@ -689,15 +743,9 @@
       });
     }
 
-    async function handleProfileUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const { blob, dataUrl } = await compressImageFile(file);
-      myProfile.photo = dataUrl;
-      localStorage.setItem('runda_photo', dataUrl);
-      document.getElementById('myAvatarImg').src = dataUrl;
-
-      if (db) {
+    async function uploadAvatarBlob(blob, fallbackDataUrl) {
+      let finalUrl = fallbackDataUrl;
+      if (db && blob) {
         const fileName = `avatar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
         const { error } = await db.storage.from('avatari').upload(fileName, blob, {
           contentType: 'image/jpeg',
@@ -708,14 +756,34 @@
         } else {
           const { data } = db.storage.from('avatari').getPublicUrl(fileName);
           if (data && data.publicUrl) {
-            myProfile.photo = data.publicUrl;
-            localStorage.setItem('runda_photo', data.publicUrl);
-            document.getElementById('myAvatarImg').src = data.publicUrl;
-            showNotice('Slika profila uspješno spremljena u Storage.', true);
+            finalUrl = data.publicUrl;
           }
         }
       }
+      myProfile.photo = finalUrl;
+      localStorage.setItem('runda_photo', finalUrl);
+      document.getElementById('myAvatarImg').src = finalUrl;
+      return finalUrl;
+    }
+
+    async function handleProfileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { blob, dataUrl } = await compressImageFile(file);
+      const savedUrl = await uploadAvatarBlob(blob, dataUrl);
+      if (savedUrl.startsWith('https://')) {
+        showNotice('Slika profila uspješno spremljena!', true);
+      }
       renderGrid();
+    }
+
+    async function handleModalPhotoSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { blob, dataUrl } = await compressImageFile(file);
+      pendingModalPhoto = { blob, dataUrl };
+      document.getElementById('modalPhotoPreview').src = dataUrl;
+      document.getElementById('modalPhotoHint').textContent = 'Nova slika spremna za objavu';
     }
 
     async function loadRunde() {
@@ -754,6 +822,10 @@
     }
 
     function openStatusModal() {
+      pendingModalPhoto = null;
+      document.getElementById('modalPhotoInput').value = '';
+      document.getElementById('modalPhotoPreview').src = myProfile.photo;
+      document.getElementById('modalPhotoHint').textContent = 'Koristi se trenutna profilna slika';
       document.getElementById('statusModal').classList.add('open');
     }
 
@@ -763,66 +835,78 @@
 
     async function publishStatus() {
       const btn = document.getElementById('publishBtn');
+      const origLabel = btn.textContent;
       btn.disabled = true;
+      btn.textContent = 'Objavljujem...';
 
-      const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
-      const place = document.getElementById('inpPlace').value;
-      const drink = document.getElementById('inpDrink').value;
-      const msg = (document.getElementById('inpMsg').value || '').trim() || 'Spreman za rundu!';
+      try {
+        const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
+        const place = document.getElementById('inpPlace').value;
+        const drink = document.getElementById('inpDrink').value;
+        const msg = (document.getElementById('inpMsg').value || '').trim() || 'Spreman za rundu!';
 
-      myProfile.name = name;
-      localStorage.setItem('runda_name', name);
+        myProfile.name = name;
+        localStorage.setItem('runda_name', name);
 
-      const newEntry = {
-        id: 'local_' + Date.now(),
-        ime: name,
-        slika_url: myProfile.photo,
-        mjesto: place,
-        pice: drink,
-        poruka: msg,
-        lat: myCoords.lat,
-        lng: myCoords.lng
-      };
+        let photoToUse = myProfile.photo;
+        if (pendingModalPhoto) {
+          photoToUse = await uploadAvatarBlob(pendingModalPhoto.blob, pendingModalPhoto.dataUrl);
+          pendingModalPhoto = null;
+        }
 
-      if (db) {
-        const { data, error } = await db.from('runde').insert([{
+        const newEntry = {
+          id: 'local_' + Date.now(),
           ime: name,
-          slika_url: myProfile.photo,
+          slika_url: photoToUse,
           mjesto: place,
           pice: drink,
           poruka: msg,
           lat: myCoords.lat,
           lng: myCoords.lng
-        }]).select().single();
+        };
 
-        if (error) {
-          showNotice('Greška pri objavi u bazu: ' + error.message, false);
-        } else if (data) {
-          myProfile.activeRundaId = data.id;
-          localStorage.setItem('runda_active_id', data.id);
+        if (db) {
+          const { data, error } = await db.from('runde').insert([{
+            ime: name,
+            slika_url: photoToUse,
+            mjesto: place,
+            pice: drink,
+            poruka: msg,
+            lat: myCoords.lat,
+            lng: myCoords.lng
+          }]).select().single();
+
+          if (error) {
+            showNotice('Greška pri objavi u bazu: ' + error.message, false);
+          } else if (data) {
+            myProfile.activeRundaId = data.id;
+            localStorage.setItem('runda_active_id', data.id);
+            setPlaceFilter('SVE');
+            setDrinkFilter('SVE');
+            document.getElementById('kmSlider').value = 30;
+            setKmFilter(30);
+            await loadRunde();
+            showNotice('Runda je objavljena uživo!', true);
+          }
+        } else {
+          activeUsers = activeUsers.filter(u => u.id !== myProfile.activeRundaId);
+          activeUsers.unshift(newEntry);
+          myProfile.activeRundaId = newEntry.id;
+          localStorage.setItem('runda_active_id', newEntry.id);
           setPlaceFilter('SVE');
           setDrinkFilter('SVE');
           document.getElementById('kmSlider').value = 30;
           setKmFilter(30);
-          await loadRunde();
-          showNotice('Runda je objavljena uživo!', true);
+          renderGrid();
+          showNotice('Objavljeno u lokalnom pregledu.', true);
         }
-      } else {
-        activeUsers = activeUsers.filter(u => u.id !== myProfile.activeRundaId);
-        activeUsers.unshift(newEntry);
-        myProfile.activeRundaId = newEntry.id;
-        localStorage.setItem('runda_active_id', newEntry.id);
-        setPlaceFilter('SVE');
-        setDrinkFilter('SVE');
-        document.getElementById('kmSlider').value = 30;
-        setKmFilter(30);
-        renderGrid();
-        showNotice('Objavljeno u lokalnom pregledu.', true);
-      }
 
-      updateStopBtn();
-      closeModal('statusModal');
-      btn.disabled = false;
+        updateStopBtn();
+        closeModal('statusModal');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
     }
 
     async function stopMyRunda() {
