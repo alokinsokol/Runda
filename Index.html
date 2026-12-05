@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Runda — Gemišt Radar</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #181c24;
+      --card-2: #222834;
+      --text: #f4f6fa;
+      --muted: #9aa3b2;
+      --accent: #f59e0b;
+      --accent-2: #ef4444;
+      --ok: #10b981;
+      --border: rgba(255,255,255,0.09);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 155px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(15, 17, 21, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .me-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      background: var(--card-2);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: 0.2px;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 12px;
+      padding: 9px 13px;
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #111318;
+    }
+
+    .btn-stop {
+      background: var(--accent-2);
+      color: #fff;
+      display: none;
+    }
+
+    .btn-stop.active {
+      display: inline-flex;
+    }
+
+    .btn-ghost {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .debug-bar {
+      margin: 10px 12px 0;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 0.78rem;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      display: none;
+      word-break: break-word;
+    }
+
+    .debug-bar.ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      padding: 12px;
+    }
+
+    @media (min-width: 720px) {
+      .grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+
+    .card:active { transform: scale(0.98); }
+    .card.mine { border-color: var(--accent); }
+
+    .photo-box {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: var(--card-2);
+      overflow: hidden;
+    }
+
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .corner-badge {
+      position: absolute;
+      top: 8px;
+      z-index: 2;
+      background: rgba(15, 17, 21, 0.82);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 4px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .badge-left { left: 8px; }
+    .badge-right { right: 8px; }
+
+    .cafe-label {
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      color: #fbbf24;
+      margin-bottom: 1px;
+    }
+
+    .rakija-label {
+      font-size: 7.5px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      color: #fde68a;
+      margin-top: 1px;
+    }
+
+    .card-body {
+      padding: 9px 10px 11px;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card-name {
+      font-weight: 700;
+      font-size: 0.96rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-km {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .card-msg {
+      margin-top: 4px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 40px 16px;
+      color: var(--muted);
+    }
+
+    .float-dock-wrap {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .float-dock {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 780px;
+      background: rgba(24, 28, 36, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.14);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+      border-radius: 22px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .filter-split {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 560px) {
+      .filter-split {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+    }
+
+    .filter-group {
+      display: flex;
+      background: var(--bg);
+      padding: 3px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+
+    .f-btn {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.72rem;
+      padding: 6px 4px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .f-btn.active {
+      background: var(--accent);
+      color: #111318;
+    }
+
+    .km-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 4px;
+    }
+
+    .km-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text);
+      min-width: 82px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+
+    .modal h3 { margin: 0 0 12px; font-size: 1.1rem; }
+
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input, .field select, .field textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .detail-photo {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 14px;
+      margin-bottom: 12px;
+      background: var(--card-2);
+    }
+
+    .detail-meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .detail-msg {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand-wrap">
+      <img id="myAvatarImg" class="me-avatar" src="" alt="Moj profil" title="Klikni za promjenu slike profila" onclick="document.getElementById('profileFileInput').click()" />
+      <input type="file" id="profileFileInput" accept="image/*" style="display:none" onchange="handleProfileUpload(event)" />
+      <div>
+        <div class="brand-title">Runda</div>
+        <div id="statusModeText" class="brand-sub">Seketin • GPS aktivan</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="stopBtn" class="btn btn-stop" onclick="stopMyRunda()">⏹ Prekini</button>
+      <button class="btn btn-primary" onclick="openStatusModal()">+ Žedan sam</button>
+    </div>
+  </header>
+
+  <div id="debugBar" class="debug-bar"></div>
+
+  <main id="cardsGrid" class="grid"></main>
+
+  <div class="float-dock-wrap">
+    <div class="float-dock">
+      <div class="filter-split">
+        <div class="filter-group" id="placeFilter">
+          <button class="f-btn active" data-val="SVE" onclick="setPlaceFilter('SVE')">SVE</button>
+          <button class="f-btn" data-val="DOMA" onclick="setPlaceFilter('DOMA')">DOMA</button>
+          <button class="f-btn" data-val="KAFIĆ" onclick="setPlaceFilter('KAFIĆ')">KAFIĆ</button>
+        </div>
+
+        <div class="filter-group" id="drinkFilter">
+          <button class="f-btn active" data-val="SVE" onclick="setDrinkFilter('SVE')">SVE</button>
+          <button class="f-btn" data-val="VINO" onclick="setDrinkFilter('VINO')">VINO</button>
+          <button class="f-btn" data-val="PIVO" onclick="setDrinkFilter('PIVO')">PIVO</button>
+          <button class="f-btn" data-val="ŽESTOKO" onclick="setDrinkFilter('ŽESTOKO')">ŽESTOKO</button>
+        </div>
+      </div>
+
+      <div class="km-row">
+        <span id="kmValueLabel" class="km-label">Do: 30 km</span>
+        <input id="kmSlider" type="range" min="1" max="30" value="30" oninput="setKmFilter(this.value)" />
+      </div>
+    </div>
+  </div>
+
+  <div id="statusModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('statusModal')">
+    <div class="modal">
+      <h3>Objavi da si za rundu</h3>
+      <div class="field">
+        <label>Nadimak / Ime</label>
+        <input id="inpName" type="text" placeholder="Npr. Štef ili Marko" />
+      </div>
+      <div class="field">
+        <label>Gdje si?</label>
+        <select id="inpPlace">
+          <option value="DOMA">Doma / Klet</option>
+          <option value="KAFIĆ">Kafić</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Što se pije?</label>
+        <select id="inpDrink">
+          <option value="VINO">Vino</option>
+          <option value="PIVO">Pivo</option>
+          <option value="ŽESTOKO">Žestoko</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Kratka poruka</label>
+        <textarea id="inpMsg" rows="2" placeholder="Npr. Imam domaće u kleti, tko je za litru i vodu?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" onclick="closeModal('statusModal')">Odustani</button>
+        <button id="publishBtn" class="btn btn-primary" onclick="publishStatus()">Objavi</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="detailModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('detailModal')">
+    <div class="modal">
+      <img id="detailImg" class="detail-photo" src="" alt="" />
+      <h3 id="detailTitle"></h3>
+      <div id="detailMeta" class="detail-meta"></div>
+      <div id="detailMsg" class="detail-msg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="closeModal('detailModal')">Zatvori</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://mfgzmoxeruzbevblyqxz.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_z9Pn_j77_OKhDx8YN8WbmA_MVNlP5rr';
+
+    const hasSupabaseConfig =
+      SUPABASE_URL.startsWith('https://') &&
+      !SUPABASE_URL.includes('OVDJE_') &&
+      SUPABASE_KEY.length > 15 &&
+      !SUPABASE_KEY.includes('OVDJE_');
+
+    let db = null;
+    try {
+      if (hasSupabaseConfig && window.supabase) {
+        db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+    } catch (e) {
+      showNotice('Greška inicijalizacije Supabase klijenta: ' + e.message, false);
+    }
+
+    let myCoords = { lat: 46.238, lng: 16.348 };
+    let placeFilter = 'SVE';
+    let drinkFilter = 'SVE';
+    let maxKm = 30;
+    let activeUsers = [];
+
+    function showNotice(text, isOk = false) {
+      const bar = document.getElementById('debugBar');
+      bar.style.display = 'block';
+      bar.className = 'debug-bar' + (isOk ? ' ok' : '');
+      bar.textContent = text;
+    }
+
+    function makeCleanPhotoDataUrl(label, bgA, bgB) {
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = 400;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 400, 400);
+      g.addColorStop(0, bgA);
+      g.addColorStop(1, bgB);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 400, 400);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.arc(310, 90, 95, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = '800 92px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 200, 206);
+      return c.toDataURL('image/jpeg', 0.85);
+    }
+
+    const demoSeed = [
+      { id: 'd1', ime: 'Štef', slika_url: makeCleanPhotoDataUrl('ŠT', '#3b2f2f', '#1f2937'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Klet otvorena, ima domaćeg graševine i vode.', lat: 46.245, lng: 16.355 },
+      { id: 'd2', ime: 'Marko', slika_url: makeCleanPhotoDataUrl('MK', '#1e3a5f', '#111827'), mjesto: 'KAFIĆ', pice: 'PIVO', poruka: 'Na terasi sam, tko je za jedno hladno?', lat: 46.275, lng: 16.338 },
+      { id: 'd3', ime: 'Ivan', slika_url: makeCleanPhotoDataUrl('IV', '#4c1d24', '#18181b'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Otvorili butelju, navrati ako si u blizini.', lat: 46.282, lng: 16.342 },
+      { id: 'd4', ime: 'Jura', slika_url: makeCleanPhotoDataUrl('JR', '#3f2d1c', '#1c1917'), mjesto: 'KAFIĆ', pice: 'ŽESTOKO', poruka: 'Jedna kratka prije puta doma.', lat: 46.215, lng: 16.365 }
+    ];
+
+    let myProfile = {
+      name: localStorage.getItem('runda_name') || '',
+      photo: localStorage.getItem('runda_photo') || makeCleanPhotoDataUrl('JA', '#27272a', '#18181b'),
+      activeRundaId: localStorage.getItem('runda_active_id') || null
+    };
+
+    document.getElementById('myAvatarImg').src = myProfile.photo;
+    if (myProfile.name) document.getElementById('inpName').value = myProfile.name;
+
+    function getPlaceIconHtml(mjesto) {
+      if (mjesto === 'KAFIĆ') {
+        return `
+          <div class="corner-badge badge-left">
+            <span class="cafe-label">Cafe bar</span>
+            <svg width="26" height="18" viewBox="0 0 28 20" fill="none">
+              <path d="M5 10V18M11 10V18M17 10V18M23 10V18" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M3 10H25" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M7 10V7H10" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M21 10V7H18" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        `;
+      }
+      return `
+        <div class="corner-badge badge-left">
+          <svg width="24" height="22" viewBox="0 0 24 22" fill="none">
+            <path d="M17 3V7" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M3 10.5L12 3.5L21 10.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M6 9.5V19H18V9.5" stroke="#f4f6fa" stroke-width="2" stroke-linejoin="round"/>
+            <rect x="10" y="13.5" width="4" height="5.5" fill="#f59e0b" rx="0.8"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function getDrinkIconHtml(pice) {
+      if (pice === 'VINO') {
+        return `
+          <div class="corner-badge badge-right">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M7 4H17L16 10.5C15.6 13.1 14 14.5 12 14.5C10 14.5 8.4 13.1 8 10.5L7 4Z" stroke="#f87171" stroke-width="2" fill="rgba(248,113,113,0.28)"/>
+              <path d="M12 14.5V20M8.5 20H15.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        `;
+      }
+      if (pice === 'ŽESTOKO') {
+        return `
+          <div class="corner-badge badge-right">
+            <svg width="22" height="24" viewBox="0 0 24 26" fill="none">
+              <path d="M10 2H14V6.5L16.5 9.5V22H7.5V9.5L10 6.5V2Z" stroke="#fbbf24" stroke-width="1.8" fill="rgba(245,158,11,0.25)"/>
+              <rect x="8.5" y="13" width="7" height="5" rx="1" fill="#fbbf24"/>
+            </svg>
+            <span class="rakija-label">RAKIJA</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="corner-badge badge-right">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="5" y="7" width="11" height="13" rx="2.5" stroke="#fbbf24" stroke-width="2" fill="rgba(245,158,11,0.28)"/>
+            <path d="M16 10H18.5C19.6 10 20.5 10.9 20.5 12V15.5C20.5 16.6 19.6 17.5 18.5 17.5H16" stroke="#fbbf24" stroke-width="2"/>
+            <path d="M6 7C6 5.2 7.5 4 9.5 4C10.5 4 11.3 4.4 11.8 5C12.3 4.4 13.2 4 14.2 4C15.5 4 16.5 5 16.5 6.5" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function requestGps() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          myCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          document.getElementById('statusModeText').textContent =
+            db ? 'Uživo • GPS aktivan' : 'Demo • GPS aktivan';
+          renderGrid();
+        },
+        () => {
+          document.getElementById('statusModeText').textContent =
+            db ? 'Uživo • Seketin (zadano)' : 'Demo • Seketin (zadano)';
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function compressImageFile(file, maxSize = 420) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+              if (!blob) return reject(new Error('Greška pri obradi slike'));
+              resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.8) });
+            }, 'image/jpeg', 0.8);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleProfileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { blob, dataUrl } = await compressImageFile(file);
+      myProfile.photo = dataUrl;
+      localStorage.setItem('runda_photo', dataUrl);
+      document.getElementById('myAvatarImg').src = dataUrl;
+
+      if (db) {
+        const fileName = `avatar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const { error } = await db.storage.from('avatari').upload(fileName, blob, {
+          contentType: 'image/jpeg',
+          upsert: true
+        });
+        if (error) {
+          showNotice('Slika spremljena lokalno, Storage greška: ' + error.message, false);
+        } else {
+          const { data } = db.storage.from('avatari').getPublicUrl(fileName);
+          if (data && data.publicUrl) {
+            myProfile.photo = data.publicUrl;
+            localStorage.setItem('runda_photo', data.publicUrl);
+            document.getElementById('myAvatarImg').src = data.publicUrl;
+            showNotice('Slika profila uspješno spremljena u Storage.', true);
+          }
+        }
+      }
+      renderGrid();
+    }
+
+    async function loadRunde() {
+      if (!db) {
+        activeUsers = [...demoSeed];
+        renderGrid();
+        return;
+      }
+      const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await db
+        .from('runde')
+        .select('*')
+        .gte('created_at', threeHoursAgo)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        showNotice('Greška čitanja baze (runde): ' + error.message, false);
+        activeUsers = [...demoSeed];
+        renderGrid();
+        return;
+      }
+
+      if (Array.isArray(data)) {
+        activeUsers = data;
+        renderGrid();
+      }
+    }
+
+    function subscribeRealtime() {
+      if (!db) return;
+      db.channel('runde-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'runde' }, () => {
+          loadRunde();
+        })
+        .subscribe();
+    }
+
+    function openStatusModal() {
+      document.getElementById('statusModal').classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    async function publishStatus() {
+      const btn = document.getElementById('publishBtn');
+      btn.disabled = true;
+
+      const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
+      const place = document.getElementById('inpPlace').value;
+      const drink = document.getElementById('inpDrink').value;
+      const msg = (document.getElementById('inpMsg').value || '').trim() || 'Spreman za rundu!';
+
+      myProfile.name = name;
+      localStorage.setItem('runda_name', name);
+
+      const newEntry = {
+        id: 'local_' + Date.now(),
+        ime: name,
+        slika_url: myProfile.photo,
+        mjesto: place,
+        pice: drink,
+        poruka: msg,
+        lat: myCoords.lat,
+        lng: myCoords.lng
+      };
+
+      if (db) {
+        const { data, error } = await db.from('runde').insert([{
+          ime: name,
+          slika_url: myProfile.photo,
+          mjesto: place,
+          pice: drink,
+          poruka: msg,
+          lat: myCoords.lat,
+          lng: myCoords.lng
+        }]).select().single();
+
+        if (error) {
+          showNotice('Greška pri objavi u bazu: ' + error.message, false);
+        } else if (data) {
+          myProfile.activeRundaId = data.id;
+          localStorage.setItem('runda_active_id', data.id);
+          setPlaceFilter('SVE');
+          setDrinkFilter('SVE');
+          document.getElementById('kmSlider').value = 30;
+          setKmFilter(30);
+          await loadRunde();
+          showNotice('Runda je objavljena uživo!', true);
+        }
+      } else {
+        activeUsers = activeUsers.filter(u => u.id !== myProfile.activeRundaId);
+        activeUsers.unshift(newEntry);
+        myProfile.activeRundaId = newEntry.id;
+        localStorage.setItem('runda_active_id', newEntry.id);
+        setPlaceFilter('SVE');
+        setDrinkFilter('SVE');
+        document.getElementById('kmSlider').value = 30;
+        setKmFilter(30);
+        renderGrid();
+        showNotice('Objavljeno u lokalnom pregledu.', true);
+      }
+
+      updateStopBtn();
+      closeModal('statusModal');
+      btn.disabled = false;
+    }
+
+    async function stopMyRunda() {
+      if (!myProfile.activeRundaId) return;
+      const targetId = myProfile.activeRundaId;
+
+      if (db && !String(targetId).startsWith('local_')) {
+        const { error } = await db.from('runde').delete().eq('id', targetId);
+        if (error) {
+          showNotice('Greška pri brisanju runde: ' + error.message, false);
+          return;
+        }
+        await loadRunde();
+      } else {
+        activeUsers = activeUsers.filter(u => u.id !== targetId);
+        renderGrid();
+      }
+
+      myProfile.activeRundaId = null;
+      localStorage.removeItem('runda_active_id');
+      updateStopBtn();
+      showNotice('Runda je prekinuta.', true);
+    }
+
+    function updateStopBtn() {
+      const btn = document.getElementById('stopBtn');
+      if (myProfile.activeRundaId) btn.classList.add('active');
+      else btn.classList.remove('active');
+    }
+
+    function setPlaceFilter(val) {
+      placeFilter = val;
+      document.querySelectorAll('#placeFilter .f-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === val);
+      });
+      renderGrid();
+    }
+
+    function setDrinkFilter(val) {
+      drinkFilter = val;
+      document.querySelectorAll('#drinkFilter .f-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === val);
+      });
+      renderGrid();
+    }
+
+    function setKmFilter(val) {
+      maxKm = Number(val);
+      document.getElementById('kmValueLabel').textContent = `Do: ${maxKm} km`;
+      renderGrid();
+    }
+
+    function openDetail(user, distKm) {
+      document.getElementById('detailImg').src = user.slika_url || myProfile.photo;
+      document.getElementById('detailTitle').textContent = `${user.ime} (${distKm.toFixed(1)} km)`;
+      document.getElementById('detailMeta').textContent = `Lokacija: ${user.mjesto} • Piće: ${user.pice}`;
+      document.getElementById('detailMsg').textContent = user.poruka || 'Za rundu sam.';
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('cardsGrid');
+      const enriched = activeUsers.map(u => {
+        const distKm = calcDistanceKm(myCoords.lat, myCoords.lng, Number(u.lat), Number(u.lng));
+        return { ...u, distKm };
+      });
+
+      const filtered = enriched.filter(u => {
+        const okPlace = placeFilter === 'SVE' || u.mjesto === placeFilter;
+        const okDrink = drinkFilter === 'SVE' || u.pice === drinkFilter;
+        const okKm = u.distKm <= maxKm;
+        return okPlace && okDrink && okKm;
+      });
+
+      grid.innerHTML = '';
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="empty-state">Nema nikoga unutar odabranih filtera i kilometraže.</div>';
+        return;
+      }
+
+      filtered.forEach(u => {
+        const isMine = String(u.id) === String(myProfile.activeRundaId);
+        const card = document.createElement('article');
+        card.className = 'card' + (isMine ? ' mine' : '');
+        card.onclick = () => openDetail(u, u.distKm);
+
+        card.innerHTML = `
+          <div class="photo-box">
+            ${getPlaceIconHtml(u.mjesto)}
+            ${getDrinkIconHtml(u.pice)}
+            <img src="${u.slika_url || myProfile.photo}" alt="${u.ime}" />
+          </div>
+          <div class="card-body">
+            <div class="card-top">
+              <span class="card-name">${u.ime}${isMine ? ' (Ti)' : ''}</span>
+              <span class="card-km">${u.distKm.toFixed(1)} km</span>
+            </div>
+            <div class="card-msg">${u.poruka || ''}</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    updateStopBtn();
+    loadRunde();
+    subscribeRealtime();
+    requestGps();
+  </script>
+</body>
+</html>
