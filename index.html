@@ -514,8 +514,8 @@
       </div>
 
       <div class="km-row">
-        <span id="kmValueLabel" class="km-label">Do: 30 km</span>
-        <input id="kmSlider" type="range" min="1" max="30" value="30" oninput="setKmFilter(this.value)" />
+        <span id="kmValueLabel" class="km-label">Do: 60 km</span>
+        <input id="kmSlider" type="range" min="1" max="60" value="60" oninput="setKmFilter(this.value)" />
       </div>
     </div>
   </div>
@@ -610,7 +610,7 @@
     let myCoords = { lat: 46.238, lng: 16.348 };
     let placeFilter = 'SVE';
     let drinkFilter = 'SVE';
-    let maxKm = 30;
+    let maxKm = 60;
     let activeUsers = [];
     let pendingModalPhoto = null;
 
@@ -961,8 +961,8 @@
             localStorage.setItem('runda_active_id', data.id);
             setPlaceFilter('SVE');
             setDrinkFilter('SVE');
-            document.getElementById('kmSlider').value = 30;
-            setKmFilter(30);
+            document.getElementById('kmSlider').value = 60;
+            setKmFilter(60);
             await loadRunde();
             showNotice(`Runda objavljena na ${hours} ${hours === 1 ? 'sat' : 'sata'}!`, true);
           }
@@ -974,7 +974,7 @@
           localStorage.setItem('runda_active_id', newEntry.id);
           setPlaceFilter('SVE');
           setDrinkFilter('SVE');
-          document.getElementById('kmSlider').value = 30;
+          document.getElementById('kmSlider').value = 60;
           setKmFilter(30);
           renderGrid();
           showNotice(`Objavljeno na ${hours} ${hours === 1 ? 'sat' : 'sata'}.`, true);
