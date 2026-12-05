@@ -520,7 +520,6 @@
     </div>
   </div>
 
-  <!-- Modal za objavu statusa -->
   <div id="statusModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('statusModal')">
     <div class="modal">
       <h3>Objavi da si za rundu</h3>
@@ -712,4 +711,410 @@
               <path d="M5 10V18M11 10V18M17 10V18M23 10V18" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
               <path d="M3 10H25" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
               <path d="M7 10V7H10" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M21 10V7H18" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linej
+              <path d="M21 10V7H18" stroke="#cbd5e1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        `;
+      }
+      return `
+        <div class="corner-badge badge-left">
+          <svg width="24" height="22" viewBox="0 0 24 22" fill="none">
+            <path d="M17 3V7" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M3 10.5L12 3.5L21 10.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M6 9.5V19H18V9.5" stroke="#f4f6fa" stroke-width="2" stroke-linejoin="round"/>
+            <rect x="10" y="13.5" width="4" height="5.5" fill="#f59e0b" rx="0.8"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function getDrinkIconHtml(pice) {
+      if (pice === 'VINO') {
+        return `
+          <div class="corner-badge badge-right">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M7 4H17L16 10.5C15.6 13.1 14 14.5 12 14.5C10 14.5 8.4 13.1 8 10.5L7 4Z" stroke="#f87171" stroke-width="2" fill="rgba(248,113,113,0.28)"/>
+              <path d="M12 14.5V20M8.5 20H15.5" stroke="#f4f6fa" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        `;
+      }
+      if (pice === 'ŽESTOKO') {
+        return `
+          <div class="corner-badge badge-right">
+            <svg width="22" height="24" viewBox="0 0 24 26" fill="none">
+              <path d="M10 2H14V6.5L16.5 9.5V22H7.5V9.5L10 6.5V2Z" stroke="#fbbf24" stroke-width="1.8" fill="rgba(245,158,11,0.25)"/>
+              <rect x="8.5" y="13" width="7" height="5" rx="1" fill="#fbbf24"/>
+            </svg>
+            <span class="rakija-label">RAKIJA</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="corner-badge badge-right">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="5" y="7" width="11" height="13" rx="2.5" stroke="#fbbf24" stroke-width="2" fill="rgba(245,158,11,0.28)"/>
+            <path d="M16 10H18.5C19.6 10 20.5 10.9 20.5 12V15.5C20.5 16.6 19.6 17.5 18.5 17.5H16" stroke="#fbbf24" stroke-width="2"/>
+            <path d="M6 7C6 5.2 7.5 4 9.5 4C10.5 4 11.3 4.4 11.8 5C12.3 4.4 13.2 4 14.2 4C15.5 4 16.5 5 16.5 6.5" stroke="#f4f6fa" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function requestGps() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          myCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          document.getElementById('statusModeText').textContent =
+            db ? 'Uživo • GPS aktivan' : 'Demo • GPS aktivan';
+          renderGrid();
+        },
+        () => {
+          document.getElementById('statusModeText').textContent =
+            db ? 'Uživo • Seketin (zadano)' : 'Demo • Seketin (zadano)';
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function compressImageFile(file, maxSize = 480) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+              if (!blob) return reject(new Error('Greška pri obradi slike'));
+              resolve({ blob, dataUrl: canvas.toDataURL('image/jpeg', 0.82) });
+            }, 'image/jpeg', 0.82);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadAvatarBlob(blob, fallbackDataUrl) {
+      let finalUrl = fallbackDataUrl;
+      if (db && blob) {
+        const fileName = `avatar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const { error } = await db.storage.from('avatari').upload(fileName, blob, {
+          contentType: 'image/jpeg',
+          upsert: true
+        });
+        if (error) {
+          showNotice('Slika spremljena lokalno, Storage greška: ' + error.message, false);
+        } else {
+          const { data } = db.storage.from('avatari').getPublicUrl(fileName);
+          if (data && data.publicUrl) {
+            finalUrl = data.publicUrl;
+          }
+        }
+      }
+      myProfile.photo = finalUrl;
+      localStorage.setItem('runda_photo', finalUrl);
+      document.getElementById('myAvatarImg').src = finalUrl;
+      return finalUrl;
+    }
+
+    async function handleProfileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { blob, dataUrl } = await compressImageFile(file);
+      const savedUrl = await uploadAvatarBlob(blob, dataUrl);
+      if (savedUrl.startsWith('https://')) {
+        showNotice('Slika profila uspješno spremljena!', true);
+      }
+      renderGrid();
+    }
+
+    async function handleModalPhotoSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { blob, dataUrl } = await compressImageFile(file);
+      pendingModalPhoto = { blob, dataUrl };
+      document.getElementById('modalPhotoPreview').src = dataUrl;
+      document.getElementById('modalPhotoHint').textContent = 'Nova slika spremna za objavu';
+    }
+
+    async function loadRunde() {
+      if (!db) {
+        activeUsers = [...demoSeed];
+        renderGrid();
+        return;
+      }
+      const fiveHoursAgo = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await db
+        .from('runde')
+        .select('*')
+        .gte('created_at', fiveHoursAgo)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        showNotice('Greška čitanja baze (runde): ' + error.message, false);
+        activeUsers = [...demoSeed];
+        renderGrid();
+        return;
+      }
+
+      if (Array.isArray(data)) {
+        activeUsers = data;
+        renderGrid();
+      }
+    }
+
+    function subscribeRealtime() {
+      if (!db) return;
+      db.channel('runde-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'runde' }, () => {
+          loadRunde();
+        })
+        .subscribe();
+    }
+
+    function openStatusModal() {
+      pendingModalPhoto = null;
+      document.getElementById('modalPhotoInput').value = '';
+      document.getElementById('modalPhotoPreview').src = myProfile.photo;
+      document.getElementById('modalPhotoHint').textContent = 'Koristi se trenutna profilna slika';
+      document.getElementById('statusModal').classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    async function publishStatus() {
+      const btn = document.getElementById('publishBtn');
+      const origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Objavljujem...';
+
+      try {
+        const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
+        const place = document.getElementById('inpPlace').value;
+        const drink = document.getElementById('inpDrink').value;
+        const hours = Number(document.getElementById('inpDuration').value) || 3;
+        const msg = (document.getElementById('inpMsg').value || '').trim() || 'Spreman za rundu!';
+        const expiresAtMs = Date.now() + hours * 60 * 60 * 1000;
+        const expiresIso = new Date(expiresAtMs).toISOString();
+
+        myProfile.name = name;
+        localStorage.setItem('runda_name', name);
+
+        let photoToUse = myProfile.photo;
+        if (pendingModalPhoto) {
+          photoToUse = await uploadAvatarBlob(pendingModalPhoto.blob, pendingModalPhoto.dataUrl);
+          pendingModalPhoto = null;
+        }
+
+        const newEntry = {
+          id: 'local_' + Date.now(),
+          ime: name,
+          slika_url: photoToUse,
+          mjesto: place,
+          pice: drink,
+          poruka: msg,
+          lat: myCoords.lat,
+          lng: myCoords.lng,
+          created_at: new Date().toISOString(),
+          istjece_u: expiresIso
+        };
+
+        if (db) {
+          const { data, error } = await db.from('runde').insert([{
+            ime: name,
+            slika_url: photoToUse,
+            mjesto: place,
+            pice: drink,
+            poruka: msg,
+            lat: myCoords.lat,
+            lng: myCoords.lng,
+            istjece_u: expiresIso
+          }]).select().single();
+
+          if (error) {
+            showNotice('Greška pri objavi u bazu: ' + error.message, false);
+          } else if (data) {
+            saveExpiry(data.id, expiresAtMs);
+            myProfile.activeRundaId = data.id;
+            localStorage.setItem('runda_active_id', data.id);
+            setPlaceFilter('SVE');
+            setDrinkFilter('SVE');
+            document.getElementById('kmSlider').value = 30;
+            setKmFilter(30);
+            await loadRunde();
+            showNotice(`Runda objavljena na ${hours} ${hours === 1 ? 'sat' : 'sata'}!`, true);
+          }
+        } else {
+          saveExpiry(newEntry.id, expiresAtMs);
+          activeUsers = activeUsers.filter(u => u.id !== myProfile.activeRundaId);
+          activeUsers.unshift(newEntry);
+          myProfile.activeRundaId = newEntry.id;
+          localStorage.setItem('runda_active_id', newEntry.id);
+          setPlaceFilter('SVE');
+          setDrinkFilter('SVE');
+          document.getElementById('kmSlider').value = 30;
+          setKmFilter(30);
+          renderGrid();
+          showNotice(`Objavljeno na ${hours} ${hours === 1 ? 'sat' : 'sata'}.`, true);
+        }
+
+        updateStopBtn();
+        closeModal('statusModal');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+    }
+
+    async function stopMyRunda() {
+      if (!myProfile.activeRundaId) return;
+      const targetId = myProfile.activeRundaId;
+
+      if (db && !String(targetId).startsWith('local_')) {
+        const { error } = await db.from('runde').delete().eq('id', targetId);
+        if (error) {
+          showNotice('Greška pri brisanju runde: ' + error.message, false);
+          return;
+        }
+        await loadRunde();
+      } else {
+        activeUsers = activeUsers.filter(u => u.id !== targetId);
+        renderGrid();
+      }
+
+      removeExpiry(targetId);
+      myProfile.activeRundaId = null;
+      localStorage.removeItem('runda_active_id');
+      updateStopBtn();
+      showNotice('Runda je prekinuta.', true);
+    }
+
+    function updateStopBtn() {
+      const btn = document.getElementById('stopBtn');
+      if (myProfile.activeRundaId) btn.classList.add('active');
+      else btn.classList.remove('active');
+    }
+
+    function setPlaceFilter(val) {
+      placeFilter = val;
+      document.querySelectorAll('#placeFilter .f-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === val);
+      });
+      renderGrid();
+    }
+
+    function setDrinkFilter(val) {
+      drinkFilter = val;
+      document.querySelectorAll('#drinkFilter .f-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === val);
+      });
+      renderGrid();
+    }
+
+    function setKmFilter(val) {
+      maxKm = Number(val);
+      document.getElementById('kmValueLabel').textContent = `Do: ${maxKm} km`;
+      renderGrid();
+    }
+
+    function openDetail(user, distKm, remLabel) {
+      document.getElementById('detailImg').src = user.slika_url || myProfile.photo;
+      document.getElementById('detailTitle').textContent = `${user.ime} (${distKm.toFixed(1)} km)`;
+      document.getElementById('detailMeta').textContent = `Lokacija: ${user.mjesto} • Piće: ${user.pice} • Još: ${remLabel}`;
+      document.getElementById('detailMsg').textContent = user.poruka || 'Za rundu sam.';
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('cardsGrid');
+      const now = Date.now();
+
+      if (myProfile.activeRundaId) {
+        const myUser = activeUsers.find(u => String(u.id) === String(myProfile.activeRundaId));
+        const myExp = myUser ? getExpiresAtMs(myUser) : loadSavedExpiries()[String(myProfile.activeRundaId)];
+        if (myExp && myExp <= now) {
+          removeExpiry(myProfile.activeRundaId);
+          myProfile.activeRundaId = null;
+          localStorage.removeItem('runda_active_id');
+          updateStopBtn();
+        }
+      }
+
+      const enriched = activeUsers
+        .map(u => {
+          const expiresAtMs = getExpiresAtMs(u);
+          const rem = formatRemaining(expiresAtMs);
+          if (!rem) return null;
+          const distKm = calcDistanceKm(myCoords.lat, myCoords.lng, Number(u.lat), Number(u.lng));
+          return { ...u, distKm, rem };
+        })
+        .filter(Boolean);
+
+      const filtered = enriched.filter(u => {
+        const okPlace = placeFilter === 'SVE' || u.mjesto === placeFilter;
+        const okDrink = drinkFilter === 'SVE' || u.pice === drinkFilter;
+        const okKm = u.distKm <= maxKm;
+        return okPlace && okDrink && okKm;
+      });
+
+      grid.innerHTML = '';
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="empty-state">Nema nikoga unutar odabranih filtera i kilometraže.</div>';
+        return;
+      }
+
+      filtered.forEach(u => {
+        const isMine = String(u.id) === String(myProfile.activeRundaId);
+        const card = document.createElement('article');
+        card.className = 'card' + (isMine ? ' mine' : '');
+        card.onclick = () => openDetail(u, u.distKm, u.rem.label);
+
+        card.innerHTML = `
+          <div class="photo-box">
+            ${getPlaceIconHtml(u.mjesto)}
+            ${getDrinkIconHtml(u.pice)}
+            <img src="${u.slika_url || myProfile.photo}" alt="${u.ime}" />
+            <span class="time-badge${u.rem.soon ? ' soon' : ''}">⏱ ${u.rem.label}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-top">
+              <span class="card-name">${u.ime}${isMine ? ' (Ti)' : ''}</span>
+              <span class="card-km">${u.distKm.toFixed(1)} km</span>
+            </div>
+            <div class="card-msg">${u.poruka || ''}</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    updateStopBtn();
+    loadRunde();
+    subscribeRealtime();
+    requestGps();
+    setInterval(renderGrid, 30000);
+  </script>
+</body>
+</html>
