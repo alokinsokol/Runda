@@ -92,6 +92,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      text-decoration: none;
     }
 
     .btn:disabled {
@@ -472,6 +473,30 @@
       padding: 10px 12px;
       font-size: 0.92rem;
     }
+
+    .detail-phone-box {
+      margin-top: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+
+    .detail-phone-num {
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .detail-phone-empty {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
   </style>
 </head>
 <body>
@@ -541,6 +566,10 @@
         <input id="inpName" type="text" placeholder="Npr. Štef ili Marko" />
       </div>
       <div class="field">
+        <label>Broj mobitela (za poruke)</label>
+        <input id="inpPhone" type="tel" placeholder="Npr. 091 123 4567" />
+      </div>
+      <div class="field">
         <label>Gdje si?</label>
         <select id="inpPlace">
           <option value="DOMA">Doma / Klet</option>
@@ -582,6 +611,7 @@
       <h3 id="detailTitle"></h3>
       <div id="detailMeta" class="detail-meta"></div>
       <div id="detailMsg" class="detail-msg"></div>
+      <div id="detailPhoneBox" class="detail-phone-box"></div>
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="closeModal('detailModal')">Zatvori</button>
       </div>
@@ -687,20 +717,22 @@
     }
 
     const demoSeed = [
-      { id: 'd1', ime: 'Štef', slika_url: makeCleanPhotoDataUrl('ŠT', '#3b2f2f', '#1f2937'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Klet otvorena, ima domaćeg graševine i vode.', lat: 46.245, lng: 16.355, created_at: new Date().toISOString() },
-      { id: 'd2', ime: 'Marko', slika_url: makeCleanPhotoDataUrl('MK', '#1e3a5f', '#111827'), mjesto: 'KAFIĆ', pice: 'PIVO', poruka: 'Na terasi sam, tko je za jedno hladno?', lat: 46.275, lng: 16.338, created_at: new Date().toISOString() },
-      { id: 'd3', ime: 'Ivan', slika_url: makeCleanPhotoDataUrl('IV', '#4c1d24', '#18181b'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Otvorili butelju, navrati ako si u blizini.', lat: 46.282, lng: 16.342, created_at: new Date().toISOString() },
-      { id: 'd4', ime: 'Jura', slika_url: makeCleanPhotoDataUrl('JR', '#3f2d1c', '#1c1917'), mjesto: 'KAFIĆ', pice: 'ŽESTOKO', poruka: 'Jedna kratka prije puta doma.', lat: 46.215, lng: 16.365, created_at: new Date().toISOString() }
+      { id: 'd1', ime: 'Štef', telefon: '091 555 101', slika_url: makeCleanPhotoDataUrl('ŠT', '#3b2f2f', '#1f2937'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Klet otvorena, ima domaćeg graševine i vode.', lat: 46.245, lng: 16.355, created_at: new Date().toISOString() },
+      { id: 'd2', ime: 'Marko', telefon: '098 555 202', slika_url: makeCleanPhotoDataUrl('MK', '#1e3a5f', '#111827'), mjesto: 'KAFIĆ', pice: 'PIVO', poruka: 'Na terasi sam, tko je za jedno hladno?', lat: 46.275, lng: 16.338, created_at: new Date().toISOString() },
+      { id: 'd3', ime: 'Ivan', telefon: '', slika_url: makeCleanPhotoDataUrl('IV', '#4c1d24', '#18181b'), mjesto: 'DOMA', pice: 'VINO', poruka: 'Otvorili butelju, navrati ako si u blizini.', lat: 46.282, lng: 16.342, created_at: new Date().toISOString() },
+      { id: 'd4', ime: 'Jura', telefon: '099 555 404', slika_url: makeCleanPhotoDataUrl('JR', '#3f2d1c', '#1c1917'), mjesto: 'KAFIĆ', pice: 'ŽESTOKO', poruka: 'Jedna kratka prije puta doma.', lat: 46.215, lng: 16.365, created_at: new Date().toISOString() }
     ];
 
     let myProfile = {
       name: localStorage.getItem('runda_name') || '',
+      phone: localStorage.getItem('runda_phone') || '',
       photo: localStorage.getItem('runda_photo') || makeCleanPhotoDataUrl('JA', '#27272a', '#18181b'),
       activeRundaId: localStorage.getItem('runda_active_id') || null
     };
 
     document.getElementById('myAvatarImg').src = myProfile.photo;
     if (myProfile.name) document.getElementById('inpName').value = myProfile.name;
+    if (myProfile.phone) document.getElementById('inpPhone').value = myProfile.phone;
 
     function getPlaceIconHtml(mjesto) {
       if (mjesto === 'KAFIĆ') {
@@ -897,6 +929,9 @@
       document.getElementById('modalPhotoInput').value = '';
       document.getElementById('modalPhotoPreview').src = myProfile.photo;
       document.getElementById('modalPhotoHint').textContent = 'Koristi se trenutna profilna slika';
+      if (myProfile.phone && !document.getElementById('inpPhone').value) {
+        document.getElementById('inpPhone').value = myProfile.phone;
+      }
       document.getElementById('statusModalTitle').textContent = myProfile.activeRundaId
         ? 'Osvježi svoju aktivnu rundu'
         : 'Objavi da si za rundu';
@@ -915,6 +950,7 @@
 
       try {
         const name = (document.getElementById('inpName').value || '').trim() || 'Gost';
+        const phone = (document.getElementById('inpPhone').value || '').trim();
         const place = document.getElementById('inpPlace').value;
         const drink = document.getElementById('inpDrink').value;
         const hours = Number(document.getElementById('inpDuration').value) || 3;
@@ -924,7 +960,9 @@
         const expiresIso = new Date(expiresAtMs).toISOString();
 
         myProfile.name = name;
+        myProfile.phone = phone;
         localStorage.setItem('runda_name', name);
+        localStorage.setItem('runda_phone', phone);
 
         let photoToUse = myProfile.photo;
         if (pendingModalPhoto) {
@@ -934,6 +972,7 @@
 
         const payload = {
           ime: name,
+          telefon: phone,
           slika_url: photoToUse,
           mjesto: place,
           pice: drink,
@@ -1062,11 +1101,35 @@
       renderGrid();
     }
 
+    function normalizeSmsPhone(rawPhone) {
+      const cleaned = String(rawPhone || '').replace(/[^\d+]/g, '');
+      if (!cleaned) return '';
+      if (cleaned.startsWith('00')) return '+' + cleaned.slice(2);
+      if (cleaned.startsWith('0') && cleaned.length >= 9) return '+385' + cleaned.slice(1);
+      return cleaned;
+    }
+
     function openDetail(user, distKm, remLabel) {
       document.getElementById('detailImg').src = user.slika_url || myProfile.photo;
       document.getElementById('detailTitle').textContent = `${user.ime} (${distKm.toFixed(1)} km)`;
       document.getElementById('detailMeta').textContent = `Lokacija: ${user.mjesto} • Piće: ${user.pice} • Još: ${remLabel}`;
       document.getElementById('detailMsg').textContent = user.poruka || 'Za rundu sam.';
+
+      const phoneBox = document.getElementById('detailPhoneBox');
+      const rawPhone = (user.telefon || '').trim();
+      const smsPhone = normalizeSmsPhone(rawPhone);
+
+      if (smsPhone) {
+        const bodyText = encodeURIComponent(`Bok ${user.ime}, vidio sam te na Rundi!`);
+        const smsHref = `sms:${smsPhone}?body=${bodyText}`;
+        phoneBox.innerHTML = `
+          <span class="detail-phone-num">📞 ${rawPhone}</span>
+          <a class="btn btn-primary" href="${smsHref}">💬 Pošalji poruku</a>
+        `;
+      } else {
+        phoneBox.innerHTML = `<span class="detail-phone-empty">Broj za poruke nije ostavljen.</span>`;
+      }
+
       document.getElementById('detailModal').classList.add('open');
     }
 
