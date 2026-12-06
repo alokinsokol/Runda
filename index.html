@@ -488,7 +488,7 @@
 
     <div class="top-actions">
       <button id="stopBtn" class="btn btn-stop" onclick="stopMyRunda()">⏹ Prekini</button>
-      <button class="btn btn-primary" onclick="openStatusModal()">+ Žedan sam</button>
+      <button id="mainActionBtn" class="btn btn-primary" onclick="openStatusModal()">+ Žedan sam</button>
     </div>
   </header>
 
@@ -522,7 +522,7 @@
 
   <div id="statusModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('statusModal')">
     <div class="modal">
-      <h3>Objavi da si za rundu</h3>
+      <h3 id="statusModalTitle">Objavi da si za rundu</h3>
 
       <div class="field">
         <label>Tvoja slika / fotka s terena</label>
@@ -897,6 +897,9 @@
       document.getElementById('modalPhotoInput').value = '';
       document.getElementById('modalPhotoPreview').src = myProfile.photo;
       document.getElementById('modalPhotoHint').textContent = 'Koristi se trenutna profilna slika';
+      document.getElementById('statusModalTitle').textContent = myProfile.activeRundaId
+        ? 'Osvježi svoju aktivnu rundu'
+        : 'Objavi da si za rundu';
       document.getElementById('statusModal').classList.add('open');
     }
 
@@ -946,7 +949,10 @@
 
         if (db) {
           if (prevId && !String(prevId).startsWith('local_')) {
-            await db.from('runde').delete().eq('id', prevId);
+            const { error: delErr } = await db.from('runde').delete().eq('id', prevId);
+            if (delErr) {
+              showNotice('Napomena: stari zapis nije obrisan (' + delErr.message + ').', false);
+            }
             removeExpiry(prevId);
           }
 
@@ -1023,9 +1029,15 @@
     }
 
     function updateStopBtn() {
-      const btn = document.getElementById('stopBtn');
-      if (myProfile.activeRundaId) btn.classList.add('active');
-      else btn.classList.remove('active');
+      const stopBtn = document.getElementById('stopBtn');
+      const mainBtn = document.getElementById('mainActionBtn');
+      if (myProfile.activeRundaId) {
+        stopBtn.classList.add('active');
+        mainBtn.textContent = '✏️ Uredi';
+      } else {
+        stopBtn.classList.remove('active');
+        mainBtn.textContent = '+ Žedan sam';
+      }
     }
 
     function setPlaceFilter(val) {
