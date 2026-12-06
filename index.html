@@ -941,59 +941,45 @@
           istjece_u: expiresIso
         };
 
+        const prevId = myProfile.activeRundaId;
+        const hadPrevious = Boolean(prevId);
+
         if (db) {
-          let savedRecord = null;
-          let wasUpdated = false;
-
-          if (myProfile.activeRundaId && !String(myProfile.activeRundaId).startsWith('local_')) {
-            const { data: updated, error: updErr } = await db
-              .from('runde')
-              .update(payload)
-              .eq('id', myProfile.activeRundaId)
-              .select()
-              .single();
-
-            if (!updErr && updated) {
-              savedRecord = updated;
-              wasUpdated = true;
-            }
+          if (prevId && !String(prevId).startsWith('local_')) {
+            await db.from('runde').delete().eq('id', prevId);
+            removeExpiry(prevId);
           }
 
-          if (!savedRecord) {
-            const { data: inserted, error: insErr } = await db
-              .from('runde')
-              .insert([payload])
-              .select()
-              .single();
+          const { data: inserted, error: insErr } = await db
+            .from('runde')
+            .insert([payload])
+            .select()
+            .single();
 
-            if (insErr) {
-              showNotice('Greška pri objavi u bazu: ' + insErr.message, false);
-            } else {
-              savedRecord = inserted;
-            }
-          }
-
-          if (savedRecord) {
-            saveExpiry(savedRecord.id, expiresAtMs);
-            myProfile.activeRundaId = savedRecord.id;
-            localStorage.setItem('runda_active_id', savedRecord.id);
+          if (insErr) {
+            showNotice('Greška pri objavi u bazu: ' + insErr.message, false);
+          } else if (inserted) {
+            saveExpiry(inserted.id, expiresAtMs);
+            myProfile.activeRundaId = inserted.id;
+            localStorage.setItem('runda_active_id', inserted.id);
             setPlaceFilter('SVE');
             setDrinkFilter('SVE');
             document.getElementById('kmSlider').value = 60;
             setKmFilter(60);
             await loadRunde();
             showNotice(
-              wasUpdated
+              hadPrevious
                 ? `Runda osvježena na ${hours} ${hours === 1 ? 'sat' : 'sata'}!`
                 : `Runda objavljena na ${hours} ${hours === 1 ? 'sat' : 'sata'}!`,
               true
             );
           }
         } else {
-          const targetId = myProfile.activeRundaId || ('local_' + Date.now());
+          if (prevId) removeExpiry(prevId);
+          const targetId = 'local_' + Date.now();
           const newEntry = { id: targetId, ...payload };
           saveExpiry(targetId, expiresAtMs);
-          activeUsers = activeUsers.filter(u => String(u.id) !== String(targetId));
+          activeUsers = activeUsers.filter(u => String(u.id) !== String(prevId));
           activeUsers.unshift(newEntry);
           myProfile.activeRundaId = targetId;
           localStorage.setItem('runda_active_id', targetId);
